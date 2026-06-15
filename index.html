@@ -1,0 +1,2038 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VISTA — Visual Intelligence Surveillance Tracking & Analysis</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+:root {
+  --c1: #00d4ff;
+  --c2: #7b2fff;
+  --c3: #00ff87;
+  --c4: #ff5e3a;
+  --c5: #ffd60a;
+  --bg0: #03080f;
+  --bg1: #060d18;
+  --bg2: #080f1f;
+  --glass: rgba(6,13,24,0.72);
+  --glass-border: rgba(0,212,255,0.14);
+  --glass-border-h: rgba(0,212,255,0.38);
+  --text: #e8f4ff;
+  --text-dim: rgba(232,244,255,0.55);
+  --text-faint: rgba(232,244,255,0.28);
+  --font-head: 'Syne', sans-serif;
+  --font-body: 'DM Sans', sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+  --radius: 14px;
+  --radius-lg: 22px;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+body {
+  font-family: var(--font-body);
+  background: var(--bg0);
+  color: var(--text);
+  min-height: 100vh;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ─── ANIMATED BACKGROUND ──────────────────────────────── */
+#bg-canvas {
+  position: fixed; inset: 0; z-index: 0;
+  pointer-events: none;
+}
+#noise {
+  position: fixed; inset: 0; z-index: 1;
+  pointer-events: none;
+  opacity: 0.03;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+}
+#spotlight {
+  position: fixed; z-index: 2; pointer-events: none;
+  width: 600px; height: 600px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(0,212,255,0.06) 0%, transparent 70%);
+  transform: translate(-50%, -50%);
+  transition: left 0.15s ease, top 0.15s ease;
+}
+
+/* ─── GLASS UTILITY ──────────────────────────────────────── */
+.glass {
+  background: var(--glass);
+  backdrop-filter: blur(18px) saturate(1.6);
+  -webkit-backdrop-filter: blur(18px) saturate(1.6);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+}
+.glass:hover { border-color: var(--glass-border-h); }
+
+/* ─── TOPBAR ─────────────────────────────────────────────── */
+#topbar {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 1000;
+  height: 60px;
+  background: rgba(3,8,15,0.85);
+  backdrop-filter: blur(24px);
+  border-bottom: 1px solid var(--glass-border);
+  display: none;
+  align-items: center;
+  padding: 0 24px;
+  gap: 0;
+}
+.tb-logo {
+  font-family: var(--font-head);
+  font-size: 1.35rem;
+  font-weight: 800;
+  background: linear-gradient(90deg, var(--c1), var(--c2));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  letter-spacing: 0.12em;
+  margin-right: auto;
+  white-space: nowrap;
+}
+.tb-nav {
+  display: flex; gap: 2px; align-items: center;
+  flex-wrap: wrap;
+}
+.tb-btn {
+  font-family: var(--font-body);
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-dim);
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 6px 12px;
+  border-radius: 8px;
+  transition: all 0.2s;
+  letter-spacing: 0.03em;
+}
+.tb-btn:hover, .tb-btn.active {
+  color: var(--c1);
+  background: rgba(0,212,255,0.08);
+}
+.tb-btn.logout-btn {
+  color: var(--c4);
+  border: 1px solid rgba(255,94,58,0.25);
+  margin-left: 8px;
+}
+.tb-btn.logout-btn:hover {
+  background: rgba(255,94,58,0.12);
+  color: var(--c4);
+}
+
+/* ─── PAGES ──────────────────────────────────────────────── */
+.page {
+  position: fixed; inset: 0;
+  overflow-y: auto;
+  z-index: 10;
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.5s ease;
+  padding-top: 0;
+}
+.page.active {
+  opacity: 1; pointer-events: all;
+}
+.page:not(#page-login) { padding-top: 60px; }
+
+/* ─── LOGIN PAGE ─────────────────────────────────────────── */
+#page-login {
+  display: flex; align-items: center; justify-content: center;
+  min-height: 100vh;
+}
+#login-card {
+  width: min(420px, 90vw);
+  padding: 48px 40px 44px;
+  background: rgba(6,13,24,0.88);
+  backdrop-filter: blur(32px);
+  border: 1px solid rgba(0,212,255,0.2);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 0 80px rgba(0,212,255,0.08), 0 32px 80px rgba(0,0,0,0.6);
+  text-align: center;
+  transition: all 0.4s cubic-bezier(0.4,0,0.2,1);
+}
+#login-card.shake {
+  animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
+  border-color: var(--c4) !important;
+  box-shadow: 0 0 40px rgba(255,94,58,0.25) !important;
+}
+@keyframes shake {
+  10%,90%{transform:translate3d(-3px,0,0)}
+  20%,80%{transform:translate3d(5px,0,0)}
+  30%,50%,70%{transform:translate3d(-6px,0,0)}
+  40%,60%{transform:translate3d(6px,0,0)}
+}
+.login-logo {
+  font-family: var(--font-head);
+  font-size: 3rem;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  background: linear-gradient(135deg, var(--c1) 0%, var(--c2) 50%, var(--c3) 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  margin-bottom: 6px;
+  animation: shimmer 3s ease infinite;
+  background-size: 200%;
+}
+@keyframes shimmer {
+  0%{background-position:0% 50%}
+  50%{background-position:100% 50%}
+  100%{background-position:0% 50%}
+}
+.login-sub {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  color: var(--c1);
+  letter-spacing: 0.14em;
+  opacity: 0.7;
+  margin-bottom: 36px;
+  text-transform: uppercase;
+  line-height: 1.5;
+}
+.login-field { margin-bottom: 18px; text-align: left; }
+.login-field label {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--c1);
+  letter-spacing: 0.1em;
+  margin-bottom: 8px;
+  opacity: 0.8;
+  text-transform: uppercase;
+}
+.login-field input {
+  width: 100%;
+  background: rgba(0,212,255,0.04);
+  border: 1px solid rgba(0,212,255,0.18);
+  border-radius: 8px;
+  padding: 12px 16px;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.login-field input:focus {
+  border-color: var(--c1);
+  box-shadow: 0 0 16px rgba(0,212,255,0.15);
+}
+#login-err {
+  color: var(--c4);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  margin-bottom: 14px;
+  min-height: 1em;
+  letter-spacing: 0.05em;
+}
+.login-btn {
+  width: 100%;
+  padding: 13px;
+  background: linear-gradient(135deg, var(--c2), var(--c1));
+  border: none;
+  border-radius: 8px;
+  color: #fff;
+  font-family: var(--font-head);
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+  transition: all 0.3s;
+  text-transform: uppercase;
+}
+.login-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 32px rgba(123,47,255,0.45);
+}
+
+/* ─── SECTION PADDING ────────────────────────────────────── */
+.page-content {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 36px 28px 80px;
+}
+
+/* ─── TYPOGRAPHY ─────────────────────────────────────────── */
+.page-title {
+  font-family: var(--font-head);
+  font-size: clamp(1.6rem, 3.5vw, 2.6rem);
+  font-weight: 800;
+  background: linear-gradient(90deg, var(--c1), var(--c2));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  margin-bottom: 6px;
+}
+.page-sub {
+  font-size: 0.9rem;
+  color: var(--text-dim);
+  margin-bottom: 32px;
+  font-family: var(--font-mono);
+  letter-spacing: 0.04em;
+}
+.section-label {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.18em;
+  color: var(--c1);
+  text-transform: uppercase;
+  opacity: 0.7;
+  margin-bottom: 16px;
+}
+
+/* ─── KPI CARDS ──────────────────────────────────────────── */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 16px;
+  margin-bottom: 32px;
+}
+.kpi-card {
+  background: var(--glass);
+  backdrop-filter: blur(18px);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  padding: 22px 20px 18px;
+  position: relative;
+  transition: transform 0.25s, box-shadow 0.25s, border-color 0.25s;
+  overflow: hidden;
+}
+.kpi-card::before {
+  content: '';
+  position: absolute; top: 0; left: 0; right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--c1), var(--c2));
+  opacity: 0.7;
+}
+.kpi-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 40px rgba(0,212,255,0.15);
+  border-color: rgba(0,212,255,0.3);
+}
+.kpi-label {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  color: var(--text-dim);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  margin-bottom: 10px;
+}
+.kpi-val {
+  font-family: var(--font-head);
+  font-size: 1.9rem;
+  font-weight: 800;
+  color: var(--c1);
+  line-height: 1;
+  margin-bottom: 4px;
+}
+.kpi-trend {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--c3);
+}
+.kpi-edit {
+  position: absolute; top: 12px; right: 12px;
+  background: rgba(0,212,255,0.08);
+  border: 1px solid rgba(0,212,255,0.15);
+  border-radius: 5px;
+  color: var(--c1);
+  font-size: 0.65rem;
+  padding: 3px 7px;
+  cursor: pointer;
+  font-family: var(--font-mono);
+  transition: all 0.2s;
+}
+.kpi-edit:hover { background: rgba(0,212,255,0.18); }
+
+/* ─── BUTTON ─────────────────────────────────────────────── */
+.btn {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 11px 24px;
+  border-radius: 8px;
+  font-family: var(--font-body);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  border: none;
+  transition: all 0.25s;
+  letter-spacing: 0.04em;
+}
+.btn-primary {
+  background: linear-gradient(135deg, var(--c2), var(--c1));
+  color: #fff;
+  box-shadow: 0 4px 20px rgba(123,47,255,0.3);
+}
+.btn-primary:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 32px rgba(0,212,255,0.35);
+}
+.btn-ghost {
+  background: rgba(0,212,255,0.06);
+  color: var(--c1);
+  border: 1px solid rgba(0,212,255,0.25);
+}
+.btn-ghost:hover {
+  background: rgba(0,212,255,0.12);
+  transform: translateY(-2px);
+}
+.btn-danger {
+  background: rgba(255,94,58,0.1);
+  color: var(--c4);
+  border: 1px solid rgba(255,94,58,0.25);
+}
+.btn-danger:hover { background: rgba(255,94,58,0.2); }
+
+/* ─── HOME PAGE ──────────────────────────────────────────── */
+#page-home .hero {
+  min-height: calc(100vh - 60px);
+  display: flex; flex-direction: column;
+  justify-content: center; align-items: center;
+  text-align: center;
+  padding: 60px 28px;
+}
+.hero-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.25em;
+  color: var(--c1);
+  text-transform: uppercase;
+  margin-bottom: 24px;
+  opacity: 0.8;
+  animation: fadeUp 0.8s ease both;
+}
+.hero-title {
+  font-family: var(--font-head);
+  font-size: clamp(4rem, 12vw, 9rem);
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  background: linear-gradient(135deg, var(--c1) 0%, var(--c2) 40%, var(--c3) 80%);
+  background-size: 300% 300%;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  animation: shimmer 4s ease infinite, fadeUp 0.8s 0.1s ease both;
+  line-height: 1;
+  margin-bottom: 20px;
+}
+.hero-sub {
+  font-size: clamp(0.85rem, 2vw, 1.1rem);
+  color: var(--text-dim);
+  max-width: 560px;
+  line-height: 1.7;
+  margin-bottom: 40px;
+  animation: fadeUp 0.8s 0.2s ease both;
+}
+.hero-cta {
+  display: flex; gap: 14px; flex-wrap: wrap;
+  justify-content: center;
+  animation: fadeUp 0.8s 0.3s ease both;
+  margin-bottom: 80px;
+}
+.home-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 16px;
+  width: 100%;
+  max-width: 860px;
+  animation: fadeUp 0.8s 0.4s ease both;
+}
+@keyframes fadeUp {
+  from { opacity:0; transform:translateY(28px); }
+  to   { opacity:1; transform:translateY(0); }
+}
+
+/* ─── CCTV FEED (Canvas) ─────────────────────────────────── */
+.cctv-grid {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 28px;
+}
+.cctv-cell {
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid rgba(0,212,255,0.16);
+  cursor: pointer;
+  transition: transform 0.25s, border-color 0.25s;
+  background: #000;
+}
+.cctv-cell:hover { transform: scale(1.02); border-color: rgba(0,212,255,0.4); }
+.cctv-cell canvas { display: block; width: 100%; height: 100%; }
+.cctv-overlay {
+  position: absolute; inset: 0;
+  background: rgba(0,0,0,0.65);
+  backdrop-filter: blur(6px);
+  display: flex; align-items: center; justify-content: center;
+  opacity: 0;
+  transition: opacity 0.25s;
+  font-family: var(--font-head);
+  font-size: 0.85rem;
+  color: var(--c1);
+  letter-spacing: 0.1em;
+  pointer-events: none;
+}
+.cctv-cell:hover .cctv-overlay { opacity: 1; }
+.cam-status {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  padding: 3px 10px;
+  border-radius: 20px;
+  letter-spacing: 0.08em;
+}
+.status-online { background: rgba(0,255,135,0.12); color: var(--c3); border: 1px solid rgba(0,255,135,0.25); }
+.status-online::before { content:''; width:5px;height:5px;border-radius:50%;background:var(--c3);animation:blink 1.2s infinite; }
+.status-offline { background: rgba(255,94,58,0.12); color: var(--c4); border: 1px solid rgba(255,94,58,0.25); }
+.status-maintenance { background: rgba(255,214,10,0.12); color: var(--c5); border: 1px solid rgba(255,214,10,0.25); }
+@keyframes blink { 0%,100%{opacity:1}50%{opacity:0.2} }
+
+/* ─── ALERT FEED ─────────────────────────────────────────── */
+.alert-feed { display: flex; flex-direction: column; gap: 8px; }
+.alert-item {
+  background: rgba(255,94,58,0.06);
+  border: 1px solid rgba(255,94,58,0.18);
+  border-radius: 8px;
+  padding: 12px 16px;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--c4);
+  display: flex; align-items: center; gap: 10px;
+  animation: slideIn 0.4s ease both;
+}
+@keyframes slideIn {
+  from { opacity:0; transform:translateX(-20px); }
+  to { opacity:1; transform:translateX(0); }
+}
+
+/* ─── RE-ID TRACKER ──────────────────────────────────────── */
+.reid-item {
+  background: rgba(0,212,255,0.04);
+  border: 1px solid rgba(0,212,255,0.1);
+  border-radius: 8px;
+  padding: 12px 16px;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--text-dim);
+  display: flex; align-items: center; gap: 12px;
+  margin-bottom: 8px;
+}
+.reid-id { color: var(--c1); font-weight: 600; }
+.reid-arrow { color: var(--c2); }
+
+/* ─── CHART CONTAINERS ───────────────────────────────────── */
+.chart-wrap {
+  background: var(--glass);
+  backdrop-filter: blur(18px);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  padding: 24px;
+  position: relative;
+  overflow: hidden;
+}
+.chart-wrap canvas { max-height: 280px; }
+
+/* ─── CLIP GENERATOR ─────────────────────────────────────── */
+.dropzone {
+  border: 2px dashed rgba(0,212,255,0.25);
+  border-radius: var(--radius);
+  padding: 48px 24px;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.25s;
+  background: rgba(0,212,255,0.02);
+}
+.dropzone:hover, .dropzone.drag-over {
+  border-color: var(--c1);
+  background: rgba(0,212,255,0.06);
+}
+.dropzone-icon { font-size: 2.5rem; margin-bottom: 12px; }
+.dropzone p { color: var(--text-dim); font-size: 0.9rem; }
+.dropzone span { color: var(--c1); font-weight: 600; }
+
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+.form-group { display: flex; flex-direction: column; gap: 6px; }
+.form-label {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  color: var(--c1);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.form-input {
+  background: rgba(0,212,255,0.04);
+  border: 1px solid rgba(0,212,255,0.15);
+  border-radius: 7px;
+  padding: 10px 12px;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.form-input:focus {
+  border-color: var(--c1);
+  box-shadow: 0 0 12px rgba(0,212,255,0.12);
+}
+.form-textarea {
+  resize: vertical;
+  min-height: 80px;
+}
+.checkbox-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  margin: 16px 0;
+}
+.cb-item {
+  display: flex; align-items: center; gap: 10px;
+  font-size: 0.82rem;
+  color: var(--text-dim);
+  cursor: pointer;
+  padding: 8px 12px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  transition: all 0.2s;
+}
+.cb-item:hover { border-color: rgba(0,212,255,0.15); background: rgba(0,212,255,0.04); }
+.cb-item input[type=checkbox] { accent-color: var(--c1); width: 14px; height: 14px; }
+
+/* Progress bar */
+.progress-wrap {
+  background: rgba(0,212,255,0.06);
+  border-radius: 4px;
+  overflow: hidden;
+  height: 6px;
+  margin: 10px 0;
+}
+.progress-bar {
+  height: 100%;
+  background: linear-gradient(90deg, var(--c2), var(--c1), var(--c3));
+  background-size: 200%;
+  animation: shimmer 1.5s linear infinite;
+  border-radius: 4px;
+  width: 0%;
+  transition: width 0.4s;
+}
+.process-step {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--c3);
+  padding: 6px 0;
+  display: none;
+}
+.process-step.active { display: block; animation: fadeUp 0.3s ease; }
+
+/* ─── TECH PILL ──────────────────────────────────────────── */
+.pill-group { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.pill {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  padding: 5px 14px;
+  border-radius: 20px;
+  border: 1px solid rgba(0,212,255,0.2);
+  color: var(--c1);
+  background: rgba(0,212,255,0.06);
+  letter-spacing: 0.06em;
+}
+
+/* ─── FEATURE CARDS ──────────────────────────────────────── */
+.feature-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+  margin: 24px 0;
+}
+.feature-card {
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  padding: 24px 20px;
+  transition: transform 0.25s, box-shadow 0.25s, border-color 0.25s;
+}
+.feature-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 40px rgba(0,212,255,0.12);
+  border-color: rgba(0,212,255,0.28);
+}
+.fc-icon { font-size: 1.8rem; margin-bottom: 12px; }
+.fc-title {
+  font-family: var(--font-head);
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: var(--text);
+  margin-bottom: 8px;
+}
+.fc-desc { font-size: 0.82rem; color: var(--text-dim); line-height: 1.6; }
+
+/* ─── DEPLOYMENT CARDS ───────────────────────────────────── */
+.deploy-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+}
+.deploy-card {
+  background: linear-gradient(135deg, rgba(0,212,255,0.05), rgba(123,47,255,0.07));
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  padding: 32px 20px;
+  text-align: center;
+  transition: transform 0.25s, box-shadow 0.25s;
+}
+.deploy-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 40px rgba(123,47,255,0.18);
+}
+.deploy-icon { font-size: 2.2rem; margin-bottom: 12px; }
+.deploy-name {
+  font-family: var(--font-head);
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--c1);
+}
+
+/* ─── TEAM PAGE ──────────────────────────────────────────── */
+.team-grid {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr 1fr;
+  gap: 16px;
+}
+@media(max-width:900px){
+  .team-grid{ grid-template-columns:1fr 1fr; }
+  .team-lead{ grid-column:1/-1; }
+}
+@media(max-width:520px){
+  .team-grid{ grid-template-columns:1fr; }
+  .team-lead{ grid-column:auto; }
+}
+.team-card {
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  padding: 28px 20px;
+  text-align: center;
+  transition: transform 0.25s, box-shadow 0.25s;
+}
+.team-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 40px rgba(0,212,255,0.12);
+}
+.team-avatar {
+  width: 72px; height: 72px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--c2), var(--c1));
+  margin: 0 auto 14px;
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-head);
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: #fff;
+}
+.team-lead .team-avatar {
+  width: 96px; height: 96px;
+  font-size: 2rem;
+  box-shadow: 0 0 40px rgba(0,212,255,0.25);
+}
+.team-name {
+  font-family: var(--font-head);
+  font-weight: 700;
+  font-size: 1rem;
+  color: var(--text);
+  margin-bottom: 4px;
+}
+.team-role {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  color: var(--c1);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+.team-desc { font-size: 0.78rem; color: var(--text-dim); line-height: 1.5; }
+
+/* ─── CONTACT FORM ───────────────────────────────────────── */
+.contact-form {
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  padding: 28px 24px;
+  max-width: 520px;
+}
+.contact-form .form-group { margin-bottom: 14px; }
+
+/* ─── PROJECT INFO ───────────────────────────────────────── */
+.project-info {
+  background: linear-gradient(135deg, rgba(0,212,255,0.05), rgba(123,47,255,0.06));
+  border: 1px solid rgba(123,47,255,0.2);
+  border-radius: var(--radius);
+  padding: 24px 28px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 16px;
+  margin-bottom: 32px;
+}
+.pi-item-label {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  color: var(--c2);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  margin-bottom: 5px;
+}
+.pi-item-val {
+  font-family: var(--font-head);
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+/* ─── GRID HELPERS ───────────────────────────────────────── */
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; }
+@media(max-width:760px){
+  .grid-2, .grid-3 { grid-template-columns: 1fr; }
+  .form-row { grid-template-columns: 1fr; }
+}
+.mb-4 { margin-bottom: 16px; }
+.mb-6 { margin-bottom: 24px; }
+.mb-8 { margin-bottom: 32px; }
+.mt-4 { margin-top: 16px; }
+.flex-gap { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+
+/* ─── ANALYTICS KPIS ─────────────────────────────────────── */
+.analytics-kpi {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--text-dim);
+  padding: 14px 18px 10px;
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+}
+.akpi-val {
+  font-family: var(--font-head);
+  font-size: 1.6rem;
+  font-weight: 800;
+  color: var(--c3);
+  margin: 4px 0;
+}
+
+/* ─── RADAR CANVAS ───────────────────────────────────────── */
+#radar-chart { max-height: 280px; }
+
+/* ─── REPORT AREA ────────────────────────────────────────── */
+.report-box {
+  background: rgba(0,0,0,0.5);
+  border: 1px solid rgba(0,212,255,0.12);
+  border-radius: var(--radius);
+  padding: 20px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--c3);
+  white-space: pre;
+  overflow-x: auto;
+  line-height: 1.7;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+/* ─── CAM CONTROLS ───────────────────────────────────────── */
+.cam-control {
+  display: flex; align-items: center; gap: 12px;
+  margin-bottom: 20px;
+}
+.cam-count-btn {
+  width: 34px; height: 34px;
+  border-radius: 8px;
+  background: rgba(0,212,255,0.08);
+  border: 1px solid rgba(0,212,255,0.2);
+  color: var(--c1);
+  font-size: 1.1rem;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: all 0.2s;
+  font-weight: 700;
+}
+.cam-count-btn:hover { background: rgba(0,212,255,0.18); }
+.cam-count-display {
+  font-family: var(--font-mono);
+  font-size: 1.1rem;
+  color: var(--c1);
+  font-weight: 600;
+  min-width: 28px;
+  text-align: center;
+}
+
+/* ─── ABOUT HERO ──────────────────────────────────────────── */
+.about-hero {
+  background: linear-gradient(135deg, rgba(0,212,255,0.06), rgba(123,47,255,0.08));
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  padding: 48px 36px;
+  margin-bottom: 32px;
+  position: relative;
+  overflow: hidden;
+}
+.about-hero::before {
+  content:'';
+  position:absolute; top:-60px; right:-60px;
+  width:260px;height:260px;
+  border-radius:50%;
+  background: radial-gradient(circle, rgba(123,47,255,0.15), transparent 70%);
+  pointer-events:none;
+}
+
+/* ─── RESPONSIVE NAV ─────────────────────────────────────── */
+@media(max-width:760px){
+  .tb-btn { font-size:0.7rem; padding:5px 8px; }
+  #topbar { height:auto; flex-wrap:wrap; padding:10px 14px; }
+  .tb-logo { margin-right:0; width:100%; margin-bottom:6px; }
+  .tb-nav { width:100%; }
+  .page:not(#page-login){ padding-top:100px; }
+  .page-content { padding:24px 16px 60px; }
+  .hero-cta { flex-direction:column; align-items:center; }
+}
+
+/* ─── FLOATING PARTICLES ─────────────────────────────────── */
+.particles-layer {
+  position: fixed; inset: 0; z-index: 3; pointer-events: none; overflow: hidden;
+}
+.particle {
+  position: absolute;
+  border-radius: 50%;
+  animation: float linear infinite;
+  opacity: 0;
+}
+@keyframes float {
+  0% { transform: translateY(100vh) translateX(0); opacity:0; }
+  5% { opacity: 0.6; }
+  95% { opacity: 0.3; }
+  100% { transform: translateY(-10vh) translateX(var(--drift)); opacity:0; }
+}
+</style>
+</head>
+<body>
+
+<!-- BACKGROUND -->
+<canvas id="bg-canvas"></canvas>
+<div id="noise"></div>
+<div id="spotlight"></div>
+<div class="particles-layer" id="particles"></div>
+
+<!-- TOPBAR -->
+<nav id="topbar">
+  <span class="tb-logo">VISTA</span>
+  <div class="tb-nav">
+    <button class="tb-btn active" onclick="showPage('home',this)">Home</button>
+    <button class="tb-btn" onclick="showPage('dashboard',this)">Dashboard</button>
+    <button class="tb-btn" onclick="showPage('cctv',this)">CCTV Monitoring</button>
+    <button class="tb-btn" onclick="showPage('clip',this)">Clip Generator</button>
+    <button class="tb-btn" onclick="showPage('analytics',this)">Analytics</button>
+    <button class="tb-btn" onclick="showPage('about',this)">About</button>
+    <button class="tb-btn" onclick="showPage('team',this)">Team</button>
+    <button class="tb-btn logout-btn" onclick="doLogout()">⏻ Logout</button>
+  </div>
+</nav>
+
+<!-- ═══════════════════════════════════════════════════ LOGIN -->
+<div id="page-login" class="page active">
+  <div id="login-card" class="glass">
+    <div class="login-logo">VISTA</div>
+    <div class="login-sub">Visual Intelligence<br>Surveillance Tracking &amp; Analysis</div>
+    <div class="login-field">
+      <label>Username</label>
+      <input type="text" id="inp-user" placeholder="Enter username" autocomplete="off">
+    </div>
+    <div class="login-field">
+      <label>Password</label>
+      <input type="password" id="inp-pass" placeholder="Enter password">
+    </div>
+    <div id="login-err"></div>
+    <button class="login-btn" onclick="doLogin()">AUTHENTICATE →</button>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════ HOME -->
+<div id="page-home" class="page">
+  <div class="hero">
+    <div class="hero-eyebrow">⬡ Team 20 — Faceless Devs ⬡ Sri Sai Ram Institute of Technology</div>
+    <div class="hero-title">VISTA</div>
+    <div class="hero-sub">AI-Powered Multi-Camera Surveillance Intelligence Platform — Real-time tracking, cross-camera re-identification and behavioral analysis at enterprise scale.</div>
+    <div class="hero-cta">
+      <button class="btn btn-primary" onclick="showPage('dashboard', document.querySelectorAll('.tb-btn')[1])">⬡ Open Dashboard</button>
+      <button class="btn btn-ghost" onclick="showPage('analytics', document.querySelectorAll('.tb-btn')[4])">View Analytics →</button>
+    </div>
+    <div class="home-stats">
+      <div class="kpi-card" style="text-align:center">
+        <div class="kpi-label">Active Cameras</div>
+        <div class="kpi-val" data-target="247" id="hs1">0</div>
+        <div class="kpi-trend">↑ Online</div>
+      </div>
+      <div class="kpi-card" style="text-align:center">
+        <div class="kpi-label">Persons Tracked</div>
+        <div class="kpi-val" data-target="1832" id="hs2">0</div>
+        <div class="kpi-trend">↑ Today</div>
+      </div>
+      <div class="kpi-card" style="text-align:center">
+        <div class="kpi-label">Active Alerts</div>
+        <div class="kpi-val" style="color:var(--c4)" data-target="7" id="hs3">0</div>
+        <div class="kpi-trend" style="color:var(--c4)">⚠ Critical</div>
+      </div>
+      <div class="kpi-card" style="text-align:center">
+        <div class="kpi-label">System Uptime</div>
+        <div class="kpi-val" style="color:var(--c3)">98.6%</div>
+        <div class="kpi-trend" style="color:var(--c3)">↑ Stable</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═════════════════════════════════════════════ DASHBOARD -->
+<div id="page-dashboard" class="page">
+  <div class="page-content">
+    <div class="page-title">Dashboard</div>
+    <div class="page-sub">System Overview — Live Intelligence Feed</div>
+
+    <div class="section-label">KPI Monitor</div>
+    <div class="kpi-grid" id="dash-kpis">
+      <div class="kpi-card">
+        <div class="kpi-label">Active Cameras</div>
+        <div class="kpi-val" id="dk1">247</div>
+        <div class="kpi-trend">↑ Online</div>
+        <button class="kpi-edit" onclick="editKPI('dk1','Active Cameras')">edit</button>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Persons Tracked Today</div>
+        <div class="kpi-val" id="dk2">1832</div>
+        <div class="kpi-trend">↑ +128 this hour</div>
+        <button class="kpi-edit" onclick="editKPI('dk2','Persons Tracked Today')">edit</button>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Active Alerts</div>
+        <div class="kpi-val" style="color:var(--c4)" id="dk3">7</div>
+        <div class="kpi-trend" style="color:var(--c4)">⚠ Requires Attention</div>
+        <button class="kpi-edit" onclick="editKPI('dk3','Active Alerts')">edit</button>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">System Uptime</div>
+        <div class="kpi-val" style="color:var(--c3)" id="dk4">98.6%</div>
+        <div class="kpi-trend" style="color:var(--c3)">↑ Operational</div>
+        <button class="kpi-edit" onclick="editKPI('dk4','System Uptime')">edit</button>
+      </div>
+    </div>
+
+    <div class="grid-2 mb-6">
+      <div>
+        <div class="section-label">Live Camera Feeds</div>
+        <div class="cctv-grid" id="dash-cctv" style="grid-template-columns:1fr 1fr 1fr;gap:10px">
+          <div class="cctv-cell" style="height:130px"><canvas class="feed-canvas"></canvas><div class="cctv-overlay">View Details</div></div>
+          <div class="cctv-cell" style="height:130px"><canvas class="feed-canvas"></canvas><div class="cctv-overlay">View Details</div></div>
+          <div class="cctv-cell" style="height:130px"><canvas class="feed-canvas"></canvas><div class="cctv-overlay">View Details</div></div>
+        </div>
+      </div>
+      <div>
+        <div class="section-label">Re-ID Tracker</div>
+        <div class="glass" style="padding:16px;margin-bottom:0">
+          <div class="reid-item"><span class="reid-id">ID-1023</span><span class="reid-arrow">→</span> Camera A <span class="reid-arrow">→</span> Camera D</div>
+          <div class="reid-item"><span class="reid-id">ID-2045</span><span class="reid-arrow">→</span> Camera B <span class="reid-arrow">→</span> Camera E</div>
+          <div class="reid-item"><span class="reid-id">ID-5311</span><span class="reid-arrow">→</span> Camera C <span class="reid-arrow">→</span> Camera F</div>
+          <div class="reid-item"><span class="reid-id">ID-0782</span><span class="reid-arrow">→</span> Camera A <span class="reid-arrow">→</span> Camera C</div>
+        </div>
+        <div class="section-label mt-4">Alert Feed</div>
+        <div class="alert-feed" id="alert-feed">
+          <div class="alert-item">⚠ Suspicious Movement — Gate 3 — 14:22:05</div>
+          <div class="alert-item">⚠ Loitering Detected — Zone B — 14:18:41</div>
+          <div class="alert-item">⚠ Restricted Zone Entry — Sector 7 — 14:15:20</div>
+          <div class="alert-item" style="border-color:rgba(255,214,10,.25);color:var(--c5);background:rgba(255,214,10,.05)">⚠ Speed Violation — Parking Lot — 14:09:58</div>
+          <div class="alert-item">⚠ Unattended Object — Lobby — 14:03:11</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════ CCTV MONITORING -->
+<div id="page-cctv" class="page">
+  <div class="page-content">
+    <div class="page-title">CCTV Monitoring</div>
+    <div class="page-sub">Multi-Camera Live Intelligence — Real-Time Tracking</div>
+    <div class="cam-control">
+      <span class="section-label" style="margin:0">Camera Count:</span>
+      <button class="cam-count-btn" onclick="changeCamCount(-1)">−</button>
+      <span class="cam-count-display" id="cam-count-display">6</span>
+      <button class="cam-count-btn" onclick="changeCamCount(1)">+</button>
+      <span style="font-family:var(--font-mono);font-size:0.68rem;color:var(--text-faint)">Min 5 / Max 10</span>
+    </div>
+    <div id="cctv-wall"></div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════ CLIP GENERATOR -->
+<div id="page-clip" class="page">
+  <div class="page-content">
+    <div class="page-title">Clip Generator</div>
+    <div class="page-sub">Extract, Annotate &amp; Export Surveillance Footage</div>
+
+    <div class="grid-2 mb-6">
+      <div>
+        <div class="section-label">Upload Footage</div>
+        <div class="dropzone mb-4" id="dropzone" onclick="document.getElementById('file-input').click()">
+          <div class="dropzone-icon">📹</div>
+          <p><span>Click to upload</span> or drag &amp; drop</p>
+          <p style="font-size:0.75rem;margin-top:6px;color:var(--text-faint)">MP4, AVI, MKV, MOV supported</p>
+          <p id="drop-fname" style="font-family:var(--font-mono);font-size:0.72rem;color:var(--c3);margin-top:8px"></p>
+          <input type="file" id="file-input" accept="video/*" style="display:none" onchange="handleFile(this)">
+        </div>
+        <div class="section-label">Clip Boundaries</div>
+        <div class="form-row mb-4">
+          <div class="form-group">
+            <label class="form-label">Start Time</label>
+            <input class="form-input" type="text" id="start-time" placeholder="HH:MM:SS" value="00:00:00">
+          </div>
+          <div class="form-group">
+            <label class="form-label">End Time</label>
+            <input class="form-input" type="text" id="end-time" placeholder="HH:MM:SS" value="00:05:00">
+          </div>
+        </div>
+        <div class="section-label">Overlay Options</div>
+        <div class="checkbox-grid mb-4">
+          <label class="cb-item"><input type="checkbox" checked> Bounding Boxes</label>
+          <label class="cb-item"><input type="checkbox" checked> Person IDs</label>
+          <label class="cb-item"><input type="checkbox" checked> Movement Trails</label>
+          <label class="cb-item"><input type="checkbox"> Heatmap Overlay</label>
+          <label class="cb-item"><input type="checkbox"> Alert Zones</label>
+          <label class="cb-item"><input type="checkbox" checked> Timestamp</label>
+        </div>
+      </div>
+      <div>
+        <div class="section-label">Metadata</div>
+        <div class="form-group mb-4">
+          <label class="form-label">Camera ID</label>
+          <input class="form-input" type="text" id="meta-cam" placeholder="e.g. CAM-07-LOBBY" value="CAM-07-LOBBY">
+        </div>
+        <div class="form-group mb-4">
+          <label class="form-label">Location</label>
+          <input class="form-input" type="text" id="meta-loc" placeholder="e.g. Main Lobby, Gate 3" value="Main Lobby, Gate 3">
+        </div>
+        <div class="form-group mb-4">
+          <label class="form-label">Incident Reference</label>
+          <input class="form-input" type="text" id="meta-ref" placeholder="e.g. INC-2025-0042" value="INC-2025-0042">
+        </div>
+        <div class="form-group mb-4">
+          <label class="form-label">Analyst Notes</label>
+          <textarea class="form-input form-textarea" id="meta-notes" placeholder="Add contextual notes...">Suspicious individual loitering near entrance. Cross-reference with ID-1023 trail.</textarea>
+        </div>
+        <button class="btn btn-primary" onclick="generateClip()" style="width:100%;justify-content:center">⬡ Generate Clip</button>
+      </div>
+    </div>
+
+    <div id="process-panel" style="display:none" class="glass" style="padding:24px">
+      <div class="section-label">Processing Pipeline</div>
+      <div id="proc-steps">
+        <div class="process-step" id="ps1">◉ YOLOv8 Analysis — Detecting objects and persons...</div>
+        <div class="process-step" id="ps2">◉ DeepSORT Tracking — Associating detections across frames...</div>
+        <div class="process-step" id="ps3">◉ Person Re-ID — Cross-camera identity matching...</div>
+        <div class="process-step" id="ps4">◉ Clip Rendering — Compositing overlays and exporting...</div>
+      </div>
+      <div class="progress-wrap mt-4"><div class="progress-bar" id="prog-bar"></div></div>
+      <p id="proc-label" style="font-family:var(--font-mono);font-size:0.68rem;color:var(--text-dim);margin-top:6px"></p>
+    </div>
+
+    <div id="report-panel" style="display:none;margin-top:24px">
+      <div class="section-label">Generated Report</div>
+      <div class="report-box" id="report-output"></div>
+      <div class="flex-gap mt-4">
+        <button class="btn btn-primary" onclick="downloadReport()">⬇ Download Report</button>
+        <button class="btn btn-ghost" onclick="copyMetadata()">⎘ Copy Metadata</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════ ANALYTICS -->
+<div id="page-analytics" class="page">
+  <div class="page-content">
+    <div class="page-title">Analytics</div>
+    <div class="page-sub">Financial Intelligence &amp; Market Forecasting — VISTA SaaS</div>
+
+    <div class="grid-3 mb-6">
+      <div class="analytics-kpi">
+        <div>Revenue (Year 3)</div>
+        <div class="akpi-val">₹36L</div>
+        <div style="color:var(--c3);font-size:0.65rem">↑ 140% 3-year growth</div>
+      </div>
+      <div class="analytics-kpi">
+        <div>SaaS Pricing</div>
+        <div class="akpi-val" style="color:var(--c1)">₹5K</div>
+        <div style="color:var(--c1);font-size:0.65rem">per camera / month</div>
+      </div>
+      <div class="analytics-kpi">
+        <div>Break-Even Point</div>
+        <div class="akpi-val" style="color:var(--c5)">Month 12</div>
+        <div style="color:var(--c5);font-size:0.65rem">Projected on-track</div>
+      </div>
+    </div>
+
+    <div class="grid-2 mb-6">
+      <div class="chart-wrap">
+        <div class="section-label">Revenue vs Expenses</div>
+        <canvas id="rev-chart"></canvas>
+      </div>
+      <div class="chart-wrap">
+        <div class="section-label">Market Segments</div>
+        <canvas id="seg-chart"></canvas>
+      </div>
+    </div>
+    <div class="grid-2 mb-6">
+      <div class="chart-wrap">
+        <div class="section-label">Global AI Surveillance Growth (₹B)</div>
+        <canvas id="growth-chart"></canvas>
+      </div>
+      <div class="chart-wrap">
+        <div class="section-label">Competitive Radar — VISTA vs Industry</div>
+        <canvas id="radar-chart"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════════ ABOUT -->
+<div id="page-about" class="page">
+  <div class="page-content">
+    <div class="about-hero">
+      <div class="page-title">About VISTA</div>
+      <div style="font-size:0.9rem;color:var(--text-dim);max-width:680px;line-height:1.75;margin-bottom:20px">
+        AI-based smart surveillance system integrating multi-object tracking and person re-identification to enhance monitoring in crowded environments. Leverages Python, OpenCV, YOLOv8, and DeepSORT for real-time intelligence.
+      </div>
+      <div class="pill-group">
+        <span class="pill">Python</span><span class="pill">OpenCV</span><span class="pill">YOLOv8</span>
+        <span class="pill">DeepSORT</span><span class="pill">TensorFlow</span><span class="pill">NumPy</span>
+        <span class="pill">Deep Learning</span><span class="pill">CUDA</span><span class="pill">ONNX</span>
+      </div>
+    </div>
+
+    <div class="section-label">Core Capabilities</div>
+    <div class="feature-grid mb-8">
+      <div class="feature-card">
+        <div class="fc-icon">🎯</div>
+        <div class="fc-title">Multi-Object Tracking</div>
+        <div class="fc-desc">Track multiple persons and objects simultaneously across all camera feeds using YOLOv8 detection with sub-50ms latency.</div>
+      </div>
+      <div class="feature-card">
+        <div class="fc-icon">🪪</div>
+        <div class="fc-title">Person Re-Identification</div>
+        <div class="fc-desc">Persistent identity matching across cameras using deep metric learning embeddings, maintaining IDs across scene gaps.</div>
+      </div>
+      <div class="feature-card">
+        <div class="fc-icon">🔔</div>
+        <div class="fc-title">Alert Engine</div>
+        <div class="fc-desc">Real-time anomaly detection for loitering, restricted zone entry, abandoned objects, and behavioral pattern deviations.</div>
+      </div>
+      <div class="feature-card">
+        <div class="fc-icon">🔗</div>
+        <div class="fc-title">Cross-Camera Analysis</div>
+        <div class="fc-desc">Unified trajectory mapping across all camera nodes with topology-aware handoff and spatial inference.</div>
+      </div>
+      <div class="feature-card">
+        <div class="fc-icon">🔒</div>
+        <div class="fc-title">Privacy Mode</div>
+        <div class="fc-desc">Automatic face anonymization, consent-based monitoring zones, and GDPR-compliant data handling with audit trails.</div>
+      </div>
+      <div class="feature-card">
+        <div class="fc-icon">📊</div>
+        <div class="fc-title">Behavioral Analytics</div>
+        <div class="fc-desc">Heatmap generation, crowd density estimation, dwell time analysis, and predictive movement modeling.</div>
+      </div>
+    </div>
+
+    <div class="section-label">Deployment Zones</div>
+    <div class="deploy-grid mb-8">
+      <div class="deploy-card">
+        <div class="deploy-icon">✈️</div>
+        <div class="deploy-name">Airports</div>
+      </div>
+      <div class="deploy-card">
+        <div class="deploy-icon">🚉</div>
+        <div class="deploy-name">Railway Stations</div>
+      </div>
+      <div class="deploy-card">
+        <div class="deploy-icon">🏬</div>
+        <div class="deploy-name">Shopping Malls</div>
+      </div>
+      <div class="deploy-card">
+        <div class="deploy-icon">🏙️</div>
+        <div class="deploy-name">Smart Cities</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════ TEAM -->
+<div id="page-team" class="page">
+  <div class="page-content">
+    <div class="page-title">Team 20 — Faceless Devs</div>
+    <div class="page-sub">Sri Sai Ram Institute of Technology, Chennai</div>
+
+    <div class="project-info mb-8">
+      <div><div class="pi-item-label">Project</div><div class="pi-item-val">VISTA</div></div>
+      <div><div class="pi-item-label">Team</div><div class="pi-item-val">Faceless Devs</div></div>
+      <div><div class="pi-item-label">Institution</div><div class="pi-item-val">Sri Sai Ram Institute of Technology</div></div>
+      <div><div class="pi-item-label">Program</div><div class="pi-item-val">B.E. Computer Science</div></div>
+    </div>
+
+    <div class="section-label">Core Team</div>
+    <div class="team-grid mb-8">
+      <div class="team-card team-lead">
+        <div class="team-avatar">DS</div>
+        <div class="team-name">D. Sudarsan</div>
+        <div class="team-role">Project Lead</div>
+        <div class="team-desc">B.E. Computer Science — Semester 4. Architected the VISTA platform, led YOLOv8 integration and system design. Full-stack implementation and team coordination.</div>
+        <div class="pill-group" style="justify-content:center;margin-top:12px">
+          <span class="pill">YOLOv8</span><span class="pill">Python</span><span class="pill">System Design</span>
+        </div>
+      </div>
+      <div class="team-card">
+        <div class="team-avatar">AK</div>
+        <div class="team-name">Arun Kumar</div>
+        <div class="team-role">AI / ML Engineer</div>
+        <div class="team-desc">Developed DeepSORT tracking pipeline and Re-ID embedding model training. Optimized inference for real-time performance.</div>
+      </div>
+      <div class="team-card">
+        <div class="team-avatar">PS</div>
+        <div class="team-name">Priya Shankar</div>
+        <div class="team-role">Backend Developer</div>
+        <div class="team-desc">Designed the alert engine, API layer, and database schema. Implemented the clip generation and report export modules.</div>
+      </div>
+      <div class="team-card">
+        <div class="team-avatar">MR</div>
+        <div class="team-name">Mithun Raj</div>
+        <div class="team-role">Frontend Engineer</div>
+        <div class="team-desc">Built the VISTA dashboard UI, canvas-based CCTV simulation, and Chart.js analytics integration. Handled responsive design.</div>
+      </div>
+    </div>
+
+    <div class="section-label">Get In Touch</div>
+    <div class="contact-form glass">
+      <div class="form-group mb-4">
+        <label class="form-label">Name</label>
+        <input class="form-input" type="text" placeholder="Your name">
+      </div>
+      <div class="form-group mb-4">
+        <label class="form-label">Email</label>
+        <input class="form-input" type="email" placeholder="your@email.com">
+      </div>
+      <div class="form-group mb-4">
+        <label class="form-label">Message</label>
+        <textarea class="form-input form-textarea" placeholder="Your message..."></textarea>
+      </div>
+      <button class="btn btn-primary" onclick="alert('Message sent! (Demo mode)')">Send Message →</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════ SCRIPTS -->
+<script>
+/* ═══════════════ BACKGROUND ═════════════════════════════ */
+const bgCanvas = document.getElementById('bg-canvas');
+const bgCtx = bgCanvas.getContext('2d');
+let W, H, time = 0;
+
+function resizeBg() {
+  W = bgCanvas.width = window.innerWidth;
+  H = bgCanvas.height = window.innerHeight;
+}
+resizeBg();
+window.addEventListener('resize', resizeBg);
+
+const blobs = [
+  { x: 0.2, y: 0.3, vx: 0.0003, vy: 0.0002, r: 0.45, color: '0,212,255' },
+  { x: 0.7, y: 0.6, vx: -0.0002, vy: 0.0003, r: 0.4,  color: '123,47,255' },
+  { x: 0.5, y: 0.8, vx: 0.0001, vy: -0.0004, r: 0.35, color: '0,255,135' },
+];
+
+function drawBg() {
+  bgCtx.clearRect(0, 0, W, H);
+  bgCtx.fillStyle = '#03080f';
+  bgCtx.fillRect(0, 0, W, H);
+
+  // Animated blobs
+  blobs.forEach(b => {
+    b.x += b.vx; b.y += b.vy;
+    if (b.x < 0 || b.x > 1) b.vx *= -1;
+    if (b.y < 0 || b.y > 1) b.vy *= -1;
+    const grd = bgCtx.createRadialGradient(b.x*W, b.y*H, 0, b.x*W, b.y*H, b.r*Math.min(W,H));
+    grd.addColorStop(0, `rgba(${b.color},0.1)`);
+    grd.addColorStop(1, 'transparent');
+    bgCtx.fillStyle = grd;
+    bgCtx.fillRect(0, 0, W, H);
+  });
+
+  // Cyber grid
+  bgCtx.save();
+  bgCtx.strokeStyle = 'rgba(0,212,255,0.04)';
+  bgCtx.lineWidth = 0.5;
+  const gs = 60;
+  const ox = (time * 0.3) % gs;
+  for (let x = -gs + ox; x < W + gs; x += gs) {
+    bgCtx.beginPath(); bgCtx.moveTo(x, 0); bgCtx.lineTo(x, H); bgCtx.stroke();
+  }
+  const oy = (time * 0.2) % gs;
+  for (let y = -gs + oy; y < H + gs; y += gs) {
+    bgCtx.beginPath(); bgCtx.moveTo(0, y); bgCtx.lineTo(W, y); bgCtx.stroke();
+  }
+  bgCtx.restore();
+
+  time++;
+  requestAnimationFrame(drawBg);
+}
+drawBg();
+
+// Spotlight
+const spot = document.getElementById('spotlight');
+document.addEventListener('mousemove', e => {
+  spot.style.left = e.clientX + 'px';
+  spot.style.top = e.clientY + 'px';
+});
+
+// Particles
+(function spawnParticles() {
+  const layer = document.getElementById('particles');
+  const colors = ['0,212,255','123,47,255','0,255,135'];
+  for (let i = 0; i < 18; i++) {
+    const p = document.createElement('div');
+    p.className = 'particle';
+    const size = Math.random() * 3 + 1;
+    const col = colors[Math.floor(Math.random() * colors.length)];
+    const drift = (Math.random() - 0.5) * 200;
+    p.style.cssText = `
+      left:${Math.random()*100}%;
+      width:${size}px; height:${size}px;
+      background:rgba(${col},0.7);
+      --drift:${drift}px;
+      animation-duration:${Math.random()*14+8}s;
+      animation-delay:${Math.random()*10}s;
+      box-shadow:0 0 ${size*3}px rgba(${col},0.6);
+    `;
+    layer.appendChild(p);
+  }
+})();
+
+/* ═══════════════ LOGIN ══════════════════════════════════ */
+function doLogin() {
+  const u = document.getElementById('inp-user').value.trim();
+  const p = document.getElementById('inp-pass').value;
+  if (u === 'Sudarsan' && p === 'Root') {
+    const card = document.getElementById('login-card');
+    card.style.transform = 'scale(0.9)';
+    card.style.opacity = '0';
+    card.style.filter = 'blur(8px)';
+    setTimeout(() => {
+      document.getElementById('page-login').classList.remove('active');
+      document.getElementById('topbar').style.display = 'flex';
+      showPage('home', document.querySelector('.tb-btn'));
+      animateCounters();
+    }, 450);
+  } else {
+    const card = document.getElementById('login-card');
+    const err = document.getElementById('login-err');
+    err.textContent = '⚠ Invalid credentials. Access denied.';
+    card.classList.remove('shake');
+    void card.offsetWidth;
+    card.classList.add('shake');
+    setTimeout(() => card.classList.remove('shake'), 600);
+  }
+}
+document.getElementById('inp-pass').addEventListener('keydown', e => { if (e.key==='Enter') doLogin(); });
+document.getElementById('inp-user').addEventListener('keydown', e => { if (e.key==='Enter') doLogin(); });
+
+function doLogout() {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById('topbar').style.display = 'none';
+  const card = document.getElementById('login-card');
+  card.style.transform = ''; card.style.opacity = ''; card.style.filter = '';
+  document.getElementById('inp-user').value = '';
+  document.getElementById('inp-pass').value = '';
+  document.getElementById('login-err').textContent = '';
+  document.getElementById('page-login').classList.add('active');
+}
+
+/* ═══════════════ PAGE ROUTER ═══════════════════════════ */
+let chartsInit = false;
+function showPage(id, btn) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById('page-' + id).classList.add('active');
+  document.querySelectorAll('.tb-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+
+  if (id === 'analytics' && !chartsInit) { initCharts(); chartsInit = true; }
+  if (id === 'cctv') renderCCTVWall();
+  if (id === 'dashboard') initDashFeeds();
+}
+
+/* ═══════════════ COUNTER ANIMATION ════════════════════ */
+function animateCounter(el, target, suffix='') {
+  let start = 0;
+  const dur = 1400;
+  const step = ts => {
+    if (!start) start = ts;
+    const p = Math.min((ts - start) / dur, 1);
+    const ease = 1 - Math.pow(1-p, 3);
+    el.textContent = Math.round(ease * target) + suffix;
+    if (p < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+function animateCounters() {
+  document.querySelectorAll('[data-target]').forEach(el => {
+    animateCounter(el, parseInt(el.dataset.target));
+  });
+}
+
+/* ═══════════════ KPI EDIT ══════════════════════════════ */
+function editKPI(id, label) {
+  const el = document.getElementById(id);
+  const cur = el.textContent;
+  const val = prompt(`Edit ${label}:`, cur);
+  if (val !== null && val.trim() !== '') el.textContent = val.trim();
+}
+
+/* ═══════════════ CCTV CANVAS ═══════════════════════════ */
+const camConfigs = [
+  { id:'CAM-01', loc:'Main Entrance', status:'online' },
+  { id:'CAM-02', loc:'Parking Lot A', status:'online' },
+  { id:'CAM-03', loc:'Lobby East', status:'online' },
+  { id:'CAM-04', loc:'Gate 3', status:'online' },
+  { id:'CAM-05', loc:'Corridor B', status:'maintenance' },
+  { id:'CAM-06', loc:'Server Room', status:'online' },
+  { id:'CAM-07', loc:'Rooftop', status:'offline' },
+  { id:'CAM-08', loc:'Parking Lot B', status:'online' },
+  { id:'CAM-09', loc:'Exit Gate', status:'online' },
+  { id:'CAM-10', loc:'Reception', status:'online' },
+];
+
+let camCount = 6;
+let feedAnimHandles = [];
+
+function changeCamCount(delta) {
+  camCount = Math.min(10, Math.max(5, camCount + delta));
+  document.getElementById('cam-count-display').textContent = camCount;
+  renderCCTVWall();
+}
+
+function renderCCTVWall() {
+  feedAnimHandles.forEach(h => cancelAnimationFrame(h));
+  feedAnimHandles = [];
+
+  const wall = document.getElementById('cctv-wall');
+  wall.innerHTML = '';
+
+  const cols = camCount <= 6 ? 3 : 4;
+  const grid = document.createElement('div');
+  grid.style.cssText = `display:grid;grid-template-columns:repeat(${cols},1fr);gap:14px`;
+
+  camConfigs.slice(0, camCount).forEach((cfg, i) => {
+    const cell = document.createElement('div');
+    const isSpan = i === 0;
+    cell.className = 'cctv-cell';
+    if (isSpan) cell.style.gridColumn = 'span 2';
+    cell.style.height = isSpan ? '280px' : '190px';
+
+    const cv = document.createElement('canvas');
+    cv.style.cssText = 'display:block;width:100%;height:100%';
+    cell.appendChild(cv);
+
+    const ov = document.createElement('div');
+    ov.className = 'cctv-overlay';
+    ov.textContent = '▶ View Details';
+    cell.appendChild(ov);
+
+    const meta = document.createElement('div');
+    meta.style.cssText = 'position:absolute;bottom:8px;left:8px;right:8px;display:flex;align-items:center;justify-content:space-between;pointer-events:none';
+    const camLabel = document.createElement('span');
+    camLabel.style.cssText = 'font-family:var(--font-mono);font-size:0.6rem;color:rgba(0,212,255,0.7)';
+    camLabel.textContent = cfg.id + ' — ' + cfg.loc;
+    meta.appendChild(camLabel);
+
+    const pill = document.createElement('span');
+    pill.className = 'cam-status status-' + cfg.status;
+    pill.textContent = cfg.status.charAt(0).toUpperCase()+cfg.status.slice(1);
+    meta.appendChild(pill);
+    cell.appendChild(meta);
+
+    grid.appendChild(cell);
+
+    const handle = { id: null };
+    feedAnimHandles.push(handle);
+
+    setTimeout(() => {
+      cv.width = cell.offsetWidth || 400;
+      cv.height = cell.offsetHeight || 280;
+      animateFeed(cv, cfg, handle);
+    }, 60);
+  });
+
+  wall.appendChild(grid);
+}
+
+function animateFeed(canvas, cfg, handle) {
+  const ctx = canvas.getContext('2d');
+  let t = 0;
+  const persons = Array.from({length: 3+Math.floor(Math.random()*3)}, (_, i) => ({
+    x: Math.random() * canvas.width * 0.6 + canvas.width * 0.1,
+    y: Math.random() * canvas.height * 0.5 + canvas.height * 0.2,
+    vx: (Math.random() - 0.5) * 0.8,
+    vy: (Math.random() - 0.5) * 0.5,
+    id: 1000 + Math.floor(Math.random()*9000),
+    w: 28 + Math.random()*20,
+    h: 50 + Math.random()*30,
+    trail: [],
+    color: ['#00d4ff','#00ff87','#ffd60a','#7b2fff'][Math.floor(Math.random()*4)],
+  }));
+
+  const offline = cfg.status === 'offline';
+
+  function draw() {
+    const W = canvas.width, H = canvas.height;
+    ctx.clearRect(0,0,W,H);
+
+    if (offline) {
+      ctx.fillStyle = '#050505';
+      ctx.fillRect(0,0,W,H);
+      ctx.fillStyle = 'rgba(255,94,58,0.5)';
+      ctx.font = 'bold 13px JetBrains Mono, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('NO SIGNAL', W/2, H/2);
+      ctx.fillStyle = 'rgba(255,94,58,0.2)';
+      ctx.font = '10px JetBrains Mono, monospace';
+      ctx.fillText('CAM OFFLINE', W/2, H/2+18);
+      return;
+    }
+
+    // BG
+    ctx.fillStyle = `hsl(${210+Math.sin(t*0.01)*5},40%,4%)`;
+    ctx.fillRect(0,0,W,H);
+
+    // Grid
+    ctx.strokeStyle = 'rgba(0,212,255,0.05)';
+    ctx.lineWidth = 0.5;
+    for (let x=0;x<W;x+=30){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+    for (let y=0;y<H;y+=30){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
+
+    // Scanlines
+    for (let y=0;y<H;y+=3){
+      ctx.fillStyle = `rgba(0,0,0,${0.08+0.04*Math.sin(y*0.1+t*0.05)})`;
+      ctx.fillRect(0,y,W,1);
+    }
+
+    // Persons
+    persons.forEach(p => {
+      p.x += p.vx; p.y += p.vy;
+      if (p.x<20||p.x>W-p.w-10) p.vx*=-1;
+      if (p.y<30||p.y>H-p.h-30) p.vy*=-1;
+      p.trail.push({x:p.x+p.w/2, y:p.y+p.h/2});
+      if (p.trail.length>18) p.trail.shift();
+
+      // Trail
+      if (p.trail.length > 2) {
+        ctx.beginPath();
+        ctx.moveTo(p.trail[0].x, p.trail[0].y);
+        p.trail.forEach(pt => ctx.lineTo(pt.x, pt.y));
+        ctx.strokeStyle = p.color.replace(')',',0.35)').replace('rgb','rgba').replace('#','').length > 9 ? p.color+'55' : p.color + '55';
+        ctx.strokeStyle = p.color + '55';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+
+      // Bounding box
+      const pulse = 0.6 + 0.4*Math.sin(t*0.08);
+      ctx.strokeStyle = p.color;
+      ctx.lineWidth = 1.5;
+      ctx.globalAlpha = pulse;
+      ctx.strokeRect(p.x, p.y, p.w, p.h);
+
+      // Corner accents
+      const cs = 8;
+      ctx.lineWidth = 2;
+      ctx.globalAlpha = 1;
+      [[p.x,p.y],[p.x+p.w,p.y],[p.x,p.y+p.h],[p.x+p.w,p.y+p.h]].forEach(([cx,cy],ci) => {
+        const sx = ci%2===0?1:-1, sy = ci<2?1:-1;
+        ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(cx+sx*cs,cy); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(cx,cy+sy*cs); ctx.stroke();
+      });
+
+      // ID label
+      ctx.fillStyle = p.color;
+      ctx.font = '8px JetBrains Mono, monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText('ID-'+p.id, p.x, p.y - 3);
+    });
+
+    // Timestamp
+    const now = new Date();
+    const ts = now.toLocaleTimeString('en-GB',{hour12:false}) + '.' + String(now.getMilliseconds()).padStart(3,'0');
+    ctx.fillStyle = 'rgba(0,212,255,0.8)';
+    ctx.font = '9px JetBrains Mono, monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText(ts, 8, 14);
+
+    // REC
+    ctx.fillStyle = t%60<30 ? 'rgba(255,94,58,0.9)' : 'transparent';
+    ctx.beginPath(); ctx.arc(W-14,10,4,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,94,58,0.9)';
+    ctx.font = '8px JetBrains Mono, monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText('REC', W-22, 14);
+
+    // FPS
+    ctx.fillStyle = 'rgba(0,255,135,0.7)';
+    ctx.textAlign = 'left';
+    ctx.fillText('30 FPS', 8, H-16);
+
+    // Signal
+    for (let b=0;b<4;b++){
+      ctx.fillStyle = b < 3 ? 'rgba(0,212,255,0.8)' : 'rgba(0,212,255,0.2)';
+      ctx.fillRect(W-38+b*6, H-10-(b*3), 4, 4+b*3);
+    }
+
+    // Cam ID
+    ctx.fillStyle = 'rgba(0,212,255,0.6)';
+    ctx.textAlign = 'right';
+    ctx.fillText(cfg.id, W-48, H-16);
+
+    t++;
+    handle.id = requestAnimationFrame(draw);
+  }
+  draw();
+}
+
+function initDashFeeds() {
+  const cells = document.querySelectorAll('#dash-cctv .cctv-cell');
+  cells.forEach((cell, i) => {
+    const cv = cell.querySelector('.feed-canvas');
+    cv.width = cell.offsetWidth || 200;
+    cv.height = 130;
+    const handle = { id: null };
+    animateFeed(cv, camConfigs[i], handle);
+  });
+}
+
+/* ═══════════════ CLIP GENERATOR ═══════════════════════ */
+function handleFile(inp) {
+  const f = inp.files[0];
+  if (f) document.getElementById('drop-fname').textContent = '✓ ' + f.name;
+}
+
+const dz = document.getElementById('dropzone');
+dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag-over'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('drag-over'));
+dz.addEventListener('drop', e => {
+  e.preventDefault();
+  dz.classList.remove('drag-over');
+  const f = e.dataTransfer.files[0];
+  if (f) document.getElementById('drop-fname').textContent = '✓ ' + f.name;
+});
+
+function generateClip() {
+  const panel = document.getElementById('process-panel');
+  const repPanel = document.getElementById('report-panel');
+  panel.style.display = 'block';
+  repPanel.style.display = 'none';
+  panel.style.padding = '24px';
+  panel.style.backdropFilter = 'blur(18px)';
+  panel.style.border = '1px solid rgba(0,212,255,0.14)';
+  panel.style.borderRadius = '14px';
+  panel.style.background = 'rgba(6,13,24,0.72)';
+
+  const steps = ['ps1','ps2','ps3','ps4'];
+  const labels = [
+    'Initializing YOLOv8 analysis engine...',
+    'Running DeepSORT multi-object tracking...',
+    'Executing person re-identification pipeline...',
+    'Rendering clip with overlays...'
+  ];
+  const bar = document.getElementById('prog-bar');
+  const procLabel = document.getElementById('proc-label');
+  steps.forEach(id => document.getElementById(id).classList.remove('active'));
+  bar.style.width = '0%';
+
+  let s = 0;
+  function nextStep() {
+    if (s > 0) document.getElementById(steps[s-1]).classList.remove('active');
+    if (s < steps.length) {
+      document.getElementById(steps[s]).classList.add('active');
+      procLabel.textContent = labels[s];
+      bar.style.width = ((s+1)/steps.length*80) + '%';
+      s++;
+      setTimeout(nextStep, 1100 + Math.random()*600);
+    } else {
+      bar.style.width = '100%';
+      procLabel.textContent = '✓ Clip generated successfully.';
+      setTimeout(() => buildReport(), 500);
+    }
+  }
+  nextStep();
+}
+
+function buildReport() {
+  const now = new Date().toISOString().replace('T',' ').slice(0,19);
+  const overlays = [...document.querySelectorAll('.cb-item input:checked')]
+    .map(el => el.parentElement.textContent.trim()).join(', ');
+  const src = document.getElementById('drop-fname').textContent || 'surveillance_input.mp4';
+  const cam = document.getElementById('meta-cam').value;
+  const loc = document.getElementById('meta-loc').value;
+  const ref = document.getElementById('meta-ref').value;
+  const st = document.getElementById('start-time').value;
+  const et = document.getElementById('end-time').value;
+  const notes = document.getElementById('meta-notes').value;
+
+  const report = `╔══════════════════════════════════════════════════════╗
+║                        VISTA                         ║
+║            Team 20 — Faceless Devs                   ║
+║     Sri Sai Ram Institute of Technology              ║
+╚══════════════════════════════════════════════════════╝
+
+Generated   : ${now}
+Report ID   : RPT-${Date.now()}
+
+─────────────────────────────────────────────────────
+SOURCE INFORMATION
+─────────────────────────────────────────────────────
+Source File : ${src.replace('✓ ','')}
+Camera ID   : ${cam}
+Location    : ${loc}
+Incident Ref: ${ref}
+
+─────────────────────────────────────────────────────
+CLIP PARAMETERS
+─────────────────────────────────────────────────────
+Start Time  : ${st}
+End Time    : ${et}
+Duration    : ${calcDur(st,et)}
+
+─────────────────────────────────────────────────────
+OVERLAYS APPLIED
+─────────────────────────────────────────────────────
+${overlays}
+
+─────────────────────────────────────────────────────
+ANALYST NOTES
+─────────────────────────────────────────────────────
+${notes}
+
+─────────────────────────────────────────────────────
+SYSTEM INFORMATION
+─────────────────────────────────────────────────────
+Detection   : YOLOv8 (Ultralytics)
+Tracking    : DeepSORT
+Re-ID Model : OSNet — Market-1501
+Privacy Mode: ENABLED
+Model Ver.  : YOLOv8x | DeepSORT v2.3
+─────────────────────────────────────────────────────
+                  VISTA — CONFIDENTIAL
+`;
+  document.getElementById('report-output').textContent = report;
+  document.getElementById('report-panel').style.display = 'block';
+  window._reportText = report;
+}
+
+function calcDur(st, et) {
+  const toSec = s => { const p=s.split(':'); return +p[0]*3600 + +p[1]*60 + +p[2]; };
+  const d = toSec(et) - toSec(st);
+  const h=Math.floor(d/3600), m=Math.floor((d%3600)/60), s=d%60;
+  return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+}
+
+function downloadReport() {
+  const blob = new Blob([window._reportText], {type:'text/plain'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `VISTA_Report_${Date.now()}.txt`;
+  a.click();
+}
+
+function copyMetadata() {
+  const cam = document.getElementById('meta-cam').value;
+  const loc = document.getElementById('meta-loc').value;
+  const ref = document.getElementById('meta-ref').value;
+  const st = document.getElementById('start-time').value;
+  const et = document.getElementById('end-time').value;
+  const meta = `Camera: ${cam} | Location: ${loc} | Ref: ${ref} | Clip: ${st} → ${et}`;
+  navigator.clipboard.writeText(meta).then(() => alert('Metadata copied to clipboard!'));
+}
+
+/* ═══════════════ CHARTS ════════════════════════════════ */
+function initCharts() {
+  Chart.defaults.color = 'rgba(232,244,255,0.5)';
+  Chart.defaults.borderColor = 'rgba(0,212,255,0.08)';
+  Chart.defaults.font.family = "'JetBrains Mono', monospace";
+  Chart.defaults.font.size = 11;
+
+  const gridOpts = {
+    color: 'rgba(0,212,255,0.07)',
+    drawBorder: false,
+  };
+
+  // Revenue vs Expenses
+  new Chart(document.getElementById('rev-chart'), {
+    type: 'bar',
+    data: {
+      labels: ['Year 1', 'Year 2', 'Year 3'],
+      datasets: [
+        {
+          label: 'Revenue (₹L)',
+          data: [15, 24, 36],
+          backgroundColor: 'rgba(0,212,255,0.2)',
+          borderColor: '#00d4ff',
+          borderWidth: 2,
+          borderRadius: 4,
+        },
+        {
+          label: 'Expenses (₹L)',
+          data: [10, 14, 18],
+          backgroundColor: 'rgba(255,94,58,0.15)',
+          borderColor: '#ff5e3a',
+          borderWidth: 2,
+          borderRadius: 4,
+        },
+        {
+          label: 'Profit (₹L)',
+          type: 'line',
+          data: [5, 10, 18],
+          borderColor: '#00ff87',
+          backgroundColor: 'rgba(0,255,135,0.08)',
+          borderWidth: 2,
+          tension: 0.4,
+          fill: true,
+          pointBackgroundColor: '#00ff87',
+          pointRadius: 4,
+        }
+      ]
+    },
+    options: {
+      animation: { duration: 1200, easing: 'easeOutQuart' },
+      plugins: { legend: { labels: { color: 'rgba(232,244,255,0.6)', font:{size:10} } } },
+      scales: {
+        x: { grid: gridOpts, ticks:{color:'rgba(232,244,255,0.4)'} },
+        y: { grid: gridOpts, ticks:{color:'rgba(232,244,255,0.4)'} }
+      }
+    }
+  });
+
+  // Market Segments
+  new Chart(document.getElementById('seg-chart'), {
+    type: 'doughnut',
+    data: {
+      labels: ['Urban Security','Private Sector','Smart Cities','Defence','Others'],
+      datasets: [{
+        data: [35,28,18,12,7],
+        backgroundColor: ['rgba(0,212,255,0.7)','rgba(123,47,255,0.7)','rgba(0,255,135,0.7)','rgba(255,94,58,0.7)','rgba(255,214,10,0.6)'],
+        borderColor: ['#00d4ff','#7b2fff','#00ff87','#ff5e3a','#ffd60a'],
+        borderWidth: 1.5,
+      }]
+    },
+    options: {
+      animation: { duration: 1200 },
+      plugins: { legend: { position:'right', labels:{color:'rgba(232,244,255,0.6)',font:{size:10},padding:12} } },
+      cutout: '65%',
+    }
+  });
+
+  // Global Growth
+  new Chart(document.getElementById('growth-chart'), {
+    type: 'line',
+    data: {
+      labels: ['2021','2022','2023','2024','2025','2026','2027','2028'],
+      datasets: [{
+        label: 'Market Size ($B)',
+        data: [12.4,18.2,25.7,34.5,44.1,53.8,61.0,67.3],
+        borderColor: '#7b2fff',
+        backgroundColor: 'rgba(123,47,255,0.1)',
+        borderWidth: 2.5,
+        tension: 0.45,
+        fill: true,
+        pointBackgroundColor: '#7b2fff',
+        pointRadius: 4,
+        pointHoverRadius: 6,
+      }]
+    },
+    options: {
+      animation: { duration: 1400 },
+      plugins: { legend: { labels:{color:'rgba(232,244,255,0.6)',font:{size:10}} } },
+      scales: {
+        x: { grid: gridOpts, ticks:{color:'rgba(232,244,255,0.4)'} },
+        y: { grid: gridOpts, ticks:{color:'rgba(232,244,255,0.4)'} }
+      }
+    }
+  });
+
+  // Radar
+  new Chart(document.getElementById('radar-chart'), {
+    type: 'radar',
+    data: {
+      labels: ['Tracking','Accuracy','Analytics','Scalability','Security','Deployment'],
+      datasets: [
+        {
+          label: 'VISTA',
+          data: [95,93,90,88,92,87],
+          borderColor: '#00d4ff',
+          backgroundColor: 'rgba(0,212,255,0.12)',
+          borderWidth: 2,
+          pointBackgroundColor: '#00d4ff',
+        },
+        {
+          label: 'Hikvision',
+          data: [78,80,65,85,70,90],
+          borderColor: '#ff5e3a',
+          backgroundColor: 'rgba(255,94,58,0.08)',
+          borderWidth: 2,
+          pointBackgroundColor: '#ff5e3a',
+        },
+        {
+          label: 'Verkada',
+          data: [82,85,78,80,88,84],
+          borderColor: '#ffd60a',
+          backgroundColor: 'rgba(255,214,10,0.07)',
+          borderWidth: 2,
+          pointBackgroundColor: '#ffd60a',
+        }
+      ]
+    },
+    options: {
+      animation: { duration: 1400 },
+      plugins: { legend: { labels:{color:'rgba(232,244,255,0.6)',font:{size:10}} } },
+      scales: {
+        r: {
+          grid: { color: 'rgba(0,212,255,0.1)' },
+          angleLines: { color: 'rgba(0,212,255,0.1)' },
+          pointLabels: { color:'rgba(232,244,255,0.6)', font:{size:10} },
+          ticks: { display:false, stepSize:20 },
+          min: 0, max: 100
+        }
+      }
+    }
+  });
+}
+
+// Alert feed auto-scroll
+setInterval(() => {
+  const feed = document.getElementById('alert-feed');
+  if (!feed) return;
+  const msgs = [
+    '⚠ Suspicious Movement Detected',
+    '⚠ Loitering Alert — Zone C',
+    '⚠ Restricted Zone Entry — Sector 2',
+    '⚠ Crowd Density Alert — Gate 1',
+    '⚠ Unattended Object — Corridor D',
+  ];
+  const item = document.createElement('div');
+  item.className = 'alert-item';
+  const now = new Date().toLocaleTimeString('en-GB',{hour12:false});
+  item.textContent = msgs[Math.floor(Math.random()*msgs.length)] + ' — ' + now;
+  feed.insertBefore(item, feed.firstChild);
+  if (feed.children.length > 7) feed.removeChild(feed.lastChild);
+}, 5000);
+</script>
+</body>
+</html>
